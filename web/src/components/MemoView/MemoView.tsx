@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import { useUser } from "@/hooks/useUserQueries";
+import { getCapsuleColorRgb } from "@/lib/capsuleColor";
 import { findTagMetadata } from "@/lib/tag";
 import { cn } from "@/lib/utils";
 import { State } from "@/types/proto/api/v1/common_pb";
@@ -117,7 +118,12 @@ const MemoView: React.FC<MemoViewProps> = (props: MemoViewProps) => {
 
   const article = (
     <article
-      className={cn(MEMO_CARD_BASE_CLASSES, showCommentPreview ? "mb-0 rounded-b-none" : "mb-2", className)}
+      className={cn(
+        MEMO_CARD_BASE_CLASSES,
+        showCommentPreview ? "mb-0 rounded-b-none" : "mb-2",
+        className,
+      )}
+      style={getCapsuleColorRgb(memoData.tags) ? { borderLeft: `3px solid ${getCapsuleColorRgb(memoData.tags)}` } : undefined}
       ref={cardRef}
       tabIndex={readonly ? -1 : 0}
     >

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useSearchParams } from "react-router-dom";
 import Navigation from "@/components/Navigation";
+import FloatingCapture from "@/components/FloatingCapture";
 import { useInstance } from "@/contexts/InstanceContext";
 import { useMemoFilterContext } from "@/contexts/MemoFilterContext";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -61,6 +62,7 @@ const RootLayout = () => {
       <main className="w-full h-auto grow shrink flex flex-col justify-start items-center">
         {profile.demo && <DemoBanner />}
         <Outlet />
+        <FloatingCapture />
       </main>
     </div>
   );

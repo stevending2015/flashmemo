@@ -16,9 +16,9 @@
     "sign-up-tip": "还没有账户？"
   },
   "demo": {
-    "banner-description": "这里的改动是临时的，可能会被重置。",
-    "banner-title": "Memos 演示站",
-    "deploy-link": "部署你的 Memos"
+    "banner-description": "此处的数据是临时的，可能会被重置",
+    "banner-title": "FlashMemo 闪念",
+    "deploy-link": "部署你的闪念"
   },
   "common": {
     "about": "关于",
@@ -74,7 +74,7 @@
     "map": "地图",
     "mark": "引用",
     "memo": "备忘录",
-    "memos": "备忘录",
+    "memos": "胶囊",
     "more": "更多",
     "name": "名称",
     "new": "新建",
@@ -127,8 +127,8 @@
     "no-language-feedback": "未找到语言？ 提交反馈"
   },
   "editor": {
-    "add-your-comment-here": "请输入您的评论...",
-    "any-thoughts": "此刻的想法...",
+    "add-your-comment-here": "写下你的想法...",
+    "any-thoughts": "闪念一下...",
     "exit-focus-mode": "退出聚焦模式",
     "focus-mode": "聚焦模式",
     "no-changes-detected": "未检测到更改",
@@ -146,7 +146,7 @@
       "configure-ai-provider": "请先配置 AI provider",
       "discard": "丢弃",
       "error": "麦克风不可用",
-      "error-description": "检查此站点的麦克风访问权限后重试。",
+      "error-description": "录音启动失败，请检查麦克风权限",
       "idle-description": "开始录音以将录音添加为附件。",
       "keep": "继续录音",
       "pause-recording": "暂停录音",
@@ -154,19 +154,19 @@
       "ready": "录音准备就绪",
       "ready-description": "预览剪辑，然后将其保留为音频附件或将其丢弃。",
       "record-again": "再次录制",
-      "recording": "录音",
+      "recording": "正在捕捉灵感...",
       "recording-description": "捕获快速音频附件。当前长度：{{duration}}",
       "requesting": "请求访问...",
-      "requesting-permission": "请求麦克风访问权限",
+      "requesting-permission": "请求麦克风权限...",
       "requesting-permission-description": "允许浏览器中的麦克风访问以开始录音。",
       "start": "开始录音",
       "stop": "停止录音",
       "title": "录音机",
       "transcribe": "转为文字",
       "transcribe-empty": "未检测到语音",
-      "transcribe-error": "音频转写失败",
-      "transcribe-success": "转写内容已加入",
-      "transcribing": "转写中...",
+      "transcribe-error": "转录失败，已保存为语音胶囊",
+      "transcribe-success": "语音已转为文字 ✓",
+      "transcribing": "正在转文字...",
       "trigger": "录制音频",
       "unsupported": "不支持录音",
       "unsupported-description": "此浏览器无法录制备忘录编辑器中的音频。"
