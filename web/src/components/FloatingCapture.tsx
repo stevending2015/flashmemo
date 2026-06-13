@@ -10,7 +10,23 @@ import { cn } from "@/lib/utils";
 import { AttachmentSchema } from "@/types/proto/api/v1/attachment_service_pb";
 import { MemoSchema, Visibility } from "@/types/proto/api/v1/memo_service_pb";
 
-const AUDIO_MIME = "audio/webm;codecs=opus";
+const AUDIO_MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"] as const;
+
+function getSupportedAudioMimeType(): string | undefined {
+  if (typeof MediaRecorder === "undefined") return undefined;
+  for (const candidate of AUDIO_MIME_CANDIDATES) {
+    if (MediaRecorder.isTypeSupported(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+function getFileExtension(mimeType: string): string {
+  if (mimeType.includes("ogg")) return "ogg";
+  if (mimeType.includes("mp4")) return "m4a";
+  return "webm";
+}
 
 /**
  * 浮动快速捕捉按钮 —— 按住录音，松手保存
@@ -26,9 +42,13 @@ export default function FloatingCapture() {
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
   const startY = useRef(0);
+  const mimeTypeRef = useRef("audio/webm");
 
   const cleanup = useCallback(() => {
-    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     mediaRecorderRef.current = null;
@@ -37,18 +57,40 @@ export default function FloatingCapture() {
 
   const startRecording = useCallback(async () => {
     if (!user || isRecording) return;
+
+    // 浏览器能力检测
+    if (typeof MediaRecorder === "undefined") {
+      toast.error("当前浏览器不支持录音功能");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error("当前环境不支持麦克风访问");
+      return;
+    }
+
     try {
+      console.log("[FlashMemo] 请求麦克风权限...");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const mimeType = MediaRecorder.isTypeSupported(AUDIO_MIME) ? AUDIO_MIME : "audio/webm";
-      const recorder = new MediaRecorder(stream, { mimeType });
+      console.log("[FlashMemo] 麦克风已授权, tracks:", stream.getAudioTracks().length);
+
+      const supportedMime = getSupportedAudioMimeType();
+      mimeTypeRef.current = supportedMime ?? "audio/webm";
+      console.log("[FlashMemo] 音频格式:", mimeTypeRef.current, "supported:", !!supportedMime);
+
+      // 对齐 useAudioRecorder：找得到支持的格式才传 mimeType
+      const recorder = new MediaRecorder(stream, supportedMime ? { mimeType: mimeTypeRef.current } : undefined);
       mediaRecorderRef.current = recorder;
       chunksRef.current = [];
+      console.log("[FlashMemo] MediaRecorder 已创建, state:", recorder.state);
 
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      recorder.addEventListener("dataavailable", (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      });
 
-      recorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType });
+      recorder.addEventListener("stop", async () => {
+        console.log("[FlashMemo] 录音停止, chunks:", chunksRef.current.length);
+        const blob = new Blob(chunksRef.current, { type: mimeTypeRef.current });
         cleanup();
         setIsRecording(false);
         setElapsed(0);
@@ -58,24 +100,29 @@ export default function FloatingCapture() {
           return;
         }
 
-        await saveVoiceMemo(blob, mimeType);
-      };
+        await saveVoiceMemo(blob);
+      });
 
       recorder.start();
+      console.log("[FlashMemo] 录音已开始");
       setIsRecording(true);
 
-      // 计时器
       const started = Date.now();
       timerRef.current = window.setInterval(() => {
         setElapsed(Math.floor((Date.now() - started) / 1000));
       }, 200);
     } catch (err: any) {
+      console.error("[FlashMemo] 启动失败:", err.name, err.message, err);
       cleanup();
       setIsRecording(false);
-      if (err.name === "NotAllowedError") {
+      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
         toast.error("麦克风权限被拒绝，请在浏览器设置中允许");
+      } else if (err.name === "NotFoundError") {
+        toast.error("未检测到麦克风设备");
+      } else if (err.name === "NotReadableError") {
+        toast.error("麦克风被其他应用占用");
       } else {
-        toast.error("录音启动失败");
+        toast.error(`录音启动失败 (${err.name || "未知错误"})`);
       }
     }
   }, [user, isRecording, cleanup]);
@@ -91,40 +138,38 @@ export default function FloatingCapture() {
     }
   }, [cleanup]);
 
-  const saveVoiceMemo = async (blob: Blob, mimeType: string) => {
+  const saveVoiceMemo = async (blob: Blob) => {
     if (!user) return;
+    const mimeType = mimeTypeRef.current;
     try {
-      // 上传音频附件
+      console.log("[FlashMemo] 上传录音, size:", blob.size, "type:", mimeType);
       const buffer = new Uint8Array(await blob.arrayBuffer());
       const attachment = await attachmentServiceClient.createAttachment({
         attachment: create(AttachmentSchema, {
-          filename: `闪念_${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.webm`,
+          filename: `闪念_${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.${getFileExtension(mimeType)}`,
           size: BigInt(blob.size),
           type: mimeType,
           content: buffer,
         }),
       });
+      console.log("[FlashMemo] 附件上传成功:", attachment.name);
 
-      // 创建胶囊（语音无文字时显示图标）
-      const voiceContent = "";
       await memoServiceClient.createMemo({
         memo: create(MemoSchema, {
-          content: voiceContent,
+          content: "",
           visibility: Visibility.PROTECTED,
           attachments: [create(AttachmentSchema, { name: attachment.name })],
         }),
       });
 
-      // 刷新列表
       queryClient.invalidateQueries({ queryKey: memoKeys.lists() });
       toast.success("✨ 灵感已捕获");
-    } catch (err) {
-      console.error("保存失败:", err);
-      toast.error("保存失败，请重试");
+    } catch (err: any) {
+      console.error("[FlashMemo] 保存失败:", err.name, err.message, err);
+      toast.error(`保存失败: ${err.message || "请重试"}`);
     }
   };
 
-  // 取消录音（上滑取消，模拟闪念胶囊的取消手势）
   const handlePointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
     startY.current = e.clientY;
@@ -135,7 +180,6 @@ export default function FloatingCapture() {
     e.preventDefault();
     const dy = e.clientY - startY.current;
     if (dy < -80) {
-      // 上滑超过 80px → 取消录音
       cleanup();
       setIsRecording(false);
       setElapsed(0);
@@ -149,7 +193,6 @@ export default function FloatingCapture() {
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-center gap-2">
-      {/* 录音指示器 */}
       {isRecording && (
         <div className="flex flex-col items-center gap-1 transition-opacity duration-200">
           <span className="text-xs text-red-500 font-mono tabular-nums bg-background/90 px-2 py-1 rounded-full border border-red-200 dark:border-red-800">
@@ -159,7 +202,6 @@ export default function FloatingCapture() {
         </div>
       )}
 
-      {/* 录音按钮 */}
       <button
         type="button"
         onPointerDown={handlePointerDown}
@@ -183,9 +225,7 @@ export default function FloatingCapture() {
       </button>
 
       {!isRecording && (
-        <span className="text-[10px] text-muted-foreground/60">
-          按住录音
-        </span>
+        <span className="text-[10px] text-muted-foreground/60">按住录音</span>
       )}
     </div>
   );
