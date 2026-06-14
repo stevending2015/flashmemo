@@ -9,6 +9,7 @@ import { memoKeys } from "@/hooks/useMemoQueries";
 import { cn } from "@/lib/utils";
 import { AttachmentSchema } from "@/types/proto/api/v1/attachment_service_pb";
 import { MemoSchema, Visibility } from "@/types/proto/api/v1/memo_service_pb";
+import { getAccessToken } from "@/auth-state";
 
 const AUDIO_MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"] as const;
 
@@ -154,7 +155,7 @@ export default function FloatingCapture() {
       });
       console.log("[FlashMemo] 附件上传成功:", attachment.name);
 
-      await memoServiceClient.createMemo({
+      const createdMemo = await memoServiceClient.createMemo({
         memo: create(MemoSchema, {
           content: "",
           visibility: Visibility.PROTECTED,
@@ -163,7 +164,34 @@ export default function FloatingCapture() {
       });
 
       queryClient.invalidateQueries({ queryKey: memoKeys.lists() });
-      toast.success("✨ 灵感已捕获");
+      toast.success("✨ 灵感已捕获，正在语音转文字...");
+
+      // 自动语音转文字 (ASR)
+      try {
+        const token = getAccessToken();
+        const memoName = createdMemo.name; // e.g. "memos/abc123"
+        if (token && memoName) {
+          const response = await fetch(`${window.location.origin}/asr/transcribe`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ memo_name: memoName }),
+          });
+          if (response.ok) {
+            const result = await response.json();
+            if (result.content) {
+              toast.success(`📝 ${result.content.slice(0, 30)}${result.content.length > 30 ? "..." : ""}`);
+              queryClient.invalidateQueries({ queryKey: memoKeys.lists() });
+            }
+          } else {
+            console.warn("[FlashMemo] ASR failed:", response.status, await response.text());
+          }
+        }
+      } catch (asrErr: any) {
+        console.warn("[FlashMemo] ASR error:", asrErr.message);
+      }
     } catch (err: any) {
       console.error("[FlashMemo] 保存失败:", err.name, err.message, err);
       toast.error(`保存失败: ${err.message || "请重试"}`);

@@ -18,6 +18,7 @@ import (
 	"github.com/usememos/memos/internal/profile"
 	storepb "github.com/usememos/memos/proto/gen/store"
 	apiv1 "github.com/usememos/memos/server/router/api/v1"
+	"github.com/usememos/memos/server/router/asr"
 	"github.com/usememos/memos/server/router/fileserver"
 	"github.com/usememos/memos/server/router/frontend"
 	"github.com/usememos/memos/server/router/mcp"
@@ -67,6 +68,10 @@ func NewServer(ctx context.Context, profile *profile.Profile, store *store.Store
 	echoServer.GET("/healthz", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "Service ready.")
 	})
+
+	// Register ASR routes BEFORE frontend middleware so they aren't caught by SPA fallback.
+	asrCfg := asr.DefaultConfig()
+	asr.NewASRService(s.Profile, s.Store, s.Secret, asrCfg).RegisterRoutes(echoServer)
 
 	// Serve frontend static files.
 	frontend.NewFrontendService(profile, store).Serve(ctx, echoServer)
