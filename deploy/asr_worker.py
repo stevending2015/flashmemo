@@ -92,6 +92,6 @@ if __name__ == "__main__":
         print(f"FATAL: model not found at {SENSEVOICE_MODEL}", file=sys.stderr)
         sys.exit(1)
 
-    server = HTTPServer(("127.0.0.1", PORT), ASRHandler)
-    print(f"FlashMemo ASR Worker listening on 127.0.0.1:{PORT}", flush=True)
+    server = HTTPServer(("0.0.0.0", PORT), ASRHandler)
+    print(f"FlashMemo ASR Worker listening on 0.0.0.0:{PORT}", flush=True)
     server.serve_forever()

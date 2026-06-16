@@ -25,7 +25,11 @@ import (
 
 // Config holds the ASR tool paths and model configuration.
 type Config struct {
-	// SherpaOnnxOffline is the path to the sherpa-onnx-offline binary.
+	// WorkerURL is the URL of the ASR worker Python service (runs on host with glibc).
+	// Default: "http://172.17.0.1:5231/transcribe" (Docker bridge gateway).
+	WorkerURL string
+
+	// SherpaOnnxOffline is the path to the sherpa-onnx-offline binary (for health check only).
 	SherpaOnnxOffline string
 
 	// FFmpeg is the path to the ffmpeg binary.
@@ -45,10 +49,11 @@ type Config struct {
 }
 
 // DefaultConfig returns a Config with default paths for FlashMemo deployment.
-// Uses SenseVoice Small int8 model (~90MB) which fits in Orange Pi's 1GB RAM.
+// Uses SenseVoice Small int8 model (~228MB) with ASR worker on Docker host.
 func DefaultConfig() Config {
 	base := "/var/opt/memos/tools"
 	return Config{
+		WorkerURL:          "http://host.docker.internal:5231/transcribe", // Docker host gateway
 		SherpaOnnxOffline: base + "/bin/sherpa-onnx-offline",
 		FFmpeg:             base + "/bin/ffmpeg",
 		ModelDir:          base + "/models/sensevoice-small",
@@ -302,8 +307,8 @@ func (s *ASRService) runSherpaOnnx(ctx context.Context, wavPath string) (string,
 		return "", "", errors.Wrap(err, "failed to read WAV file")
 	}
 
-	// POST to ASR worker on host.
-	req, err := http.NewRequestWithContext(ctx, "POST", "http://127.0.0.1:5231/transcribe", bytes.NewReader(wavData))
+	// POST to ASR worker on Docker host.
+	req, err := http.NewRequestWithContext(ctx, "POST", s.Config.WorkerURL, bytes.NewReader(wavData))
 	if err != nil {
 		return "", "", errors.Wrap(err, "failed to create ASR request")
 	}
